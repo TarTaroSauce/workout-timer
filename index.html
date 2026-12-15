@@ -4,7 +4,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101112">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>템포 · 운동 타이머</title>
+<meta name="apple-mobile-web-app-title" content="HBM GOGO">
+<meta name="application-name" content="HBM GOGO">
+<title>HBM GOGO</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101112;color:#f7f8f5;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--lime:#c0fa54;--accent:var(--lime);font-variant-numeric:tabular-nums}
 body,header,section,footer,button,.line,.face,.row{display:flex;align-items:center}
@@ -17,9 +19,10 @@ button{cursor:pointer;touch-action:manipulation;justify-content:center;gap:8px;b
 #grid b{font:700 clamp(19px,5.6vw,26px) Arial;color:white;letter-spacing:-.7px}#grid button.active{border-color:var(--accent);color:var(--accent)}#grid button:first-child b{color:#9acaff}#grid button:nth-child(2) b{color:var(--lime)}#grid button:nth-child(3) b{color:#ffac77}
 footer{gap:10px;margin-top:clamp(14px,3svh,28px)}footer button{height:clamp(56px,8svh,72px);width:19%;border-radius:20px}#start{flex:1;background:var(--lime);color:#141711;font-size:19px;font-weight:800}#start svg{fill:currentColor;width:18px}
 dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(90vw,390px);padding:24px}dialog::backdrop{background:#000b}h2{margin:0 0 20px;font-size:21px}.row{margin:16px 0;gap:10px}input{font:inherit;accent-color:var(--lime);width:26px;height:26px}input[type=number]{width:75px;height:56px;border-radius:12px;border:1px solid #565859;background:#151617;color:white;text-align:center;font-size:22px}dialog button{flex:1;background:#35373a}.ok{background:var(--lime);color:#121411}small{display:block;color:#bec2c5;line-height:1.6}#notice{font-size:14px;color:#ffbd93;text-align:center;margin-top:10px}#notice:empty{display:none}
+#audioPanel select{display:block;width:100%;margin:8px 0 16px;padding:12px;background:#303337;color:white;border:1px solid #535659;border-radius:12px;font:inherit}#audioPanel label{font-weight:600}#audioPanel small{margin-top:10px}#test:disabled{opacity:.5}
 </style>
 <main>
-<header><strong><svg viewBox="0 0 32 26" stroke-width="5"><path d="M3 21 11 5M12 21 20 5M21 21 29 5"/></svg>TEMPO</strong>
+<header><strong><svg viewBox="0 0 32 26" stroke-width="5"><path d="M3 21 11 5M12 21 20 5M21 21 29 5"/></svg>HBM GOGO</strong>
 <button id="sound" aria-label="소리 설정"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M16 9q3 3 0 6M19 5q6 7 0 14"/></svg></button></header>
 <section><div class="dial">
 <svg viewBox="0 0 320 320" aria-hidden="true"><circle cx="160" cy="160" r="151" stroke="#323536" stroke-width="9"/>
@@ -32,15 +35,18 @@ dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(9
 <div id="notice" role="status"></div>
 </main>
 <dialog id="editor"><form id="form"><h2 id="title"></h2><div id="fields" class="row"></div><small id="limit"></small><footer><button type="button" id="cancel">취소</button><button class="ok">적용</button></footer></form></dialog>
-<dialog id="audioPanel"><h2>소리 설정</h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><label class="row">한국어 음성 안내<input type="checkbox" id="voice"></label><small>10초 전에 알려드리고, 마지막 5초는 숫자를 세어 드려요. 운동 중에는 이 화면을 열어 두세요.</small><footer><button id="test">소리 확인</button><button id="close" class="ok">완료</button></footer></dialog>
+<dialog id="audioPanel"><h2>소리 설정</h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><label class="row">한국어 음성 안내<input type="checkbox" id="voice"></label><label for="speaker">한국어 목소리</label><select id="speaker"></select>
+<label for="countStyle">카운트다운</label><select id="countStyle"><option value="native">다섯, 넷, 셋, 둘, 하나</option><option value="sino">오, 사, 삼, 이, 일</option></select>
+<small id="info"></small><small>운동 중에는 이 화면을 열어 두세요.</small><footer><button id="test">소리 확인</button><button id="close" class="ok">완료</button></footer></dialog>
 <script>'use strict'
 const $=id=>document.getElementById(id), names=['준비','운동','휴식','세트'], colors=['#9acaff','#c0fa54','#ffac77']
 const pad=x=>String(x).padStart(2,'0'), fmt=s=>(s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)
 let cfg=[10,40,20,5], mode='idle', elapsed=0, origin=0, last=-1, edit, audio, lock, interval
-try{let data=JSON.parse(localStorage.tempo);cfg=data.cfg;$('tick').checked=data.tick;$('voice').checked=data.voice}catch{$('tick').checked=$('voice').checked=true}
+let preferred=''
+try{let data=JSON.parse(localStorage.tempo);preferred=data.speaker||'';$('countStyle').value=data.countStyle||'native';cfg=data.cfg;$('tick').checked=data.tick;$('voice').checked=data.voice}catch{$('tick').checked=$('voice').checked=true}
 function save(){
  $('waves').setAttribute('d',$('voice').checked||$('tick').checked?'M16 9q3 3 0 6M19 5q6 7 0 14':'M16 9l6 6m0-6-6 6')
- try{localStorage.tempo=JSON.stringify({cfg,tick:$('tick').checked,voice:$('voice').checked})}catch{}
+ try{localStorage.tempo=JSON.stringify({cfg,speaker:preferred,countStyle:$('countStyle').value,tick:$('tick').checked,voice:$('voice').checked})}catch{}
 }
 const lengthSec=()=>cfg[0]+(cfg[1]+cfg[2])*cfg[3]
 function position(t){
@@ -51,19 +57,56 @@ function position(t){
  return {i:offset<w?1:2,set:1+Math.floor((t-p)/(w+r)),left:(offset<w?w:w+r)-offset}
 }
 function cue(i,left,first){
- if(i===3)return '운동 완료'
- let count=left===10?'십 초 남았습니다':left<=5?['','일','이','삼','사','오'][left]:''
- return [first?names[i]:'',count].filter(Boolean).join(' ')
+ if(i===3)return '운동이 끝났어요. 수고하셨습니다!'
+ const digits=$('countStyle').value==='sino'?['','일','이','삼','사','오']:['','하나','둘','셋','넷','다섯']
+ if(left<=5)return (first?names[i]+', ':'')+digits[left]
+ if(left===10)return (first?names[i]+', ':'')+'10초 남았어요.'
+ if(!first)return ''
+ return ['준비하세요.','운동 시작!','휴식하세요.'][i]
 }
 function unlock(){
  try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{})}catch{$('notice').textContent='초시계 소리를 사용할 수 없습니다.'}
 }
-function clickSound(){
+// Two short impacts and damped resonances model the alternating escapement.
+let samples=[]
+function clockSample(side){
+ const sr=audio.sampleRate,buffer=audio.createBuffer(1,Math.ceil(sr*.095),sr)
+ const out=buffer.getChannelData(0)
+ const modes=side?[[680,.28,.012],[1380,.32,.007],[2460,.18,.005],[3620,.15,.003]]:[[940,.19,.011],[1870,.3,.008],[3160,.29,.005],[4620,.15,.003]]
+ let seed=1234+side,prev=0,peak=0
+ for(let n=0;n<out.length;n++){
+  const t=n/sr
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0
+  const white=seed/2147483648-1,noise=white-prev
+  prev=white
+  let y=0
+  for(let k=0;k<2;k++){
+   const u=t-k*(side ? .009:.006)
+   if(u<0)continue
+   let hit=.54*noise*Math.exp(-u/.00165)
+   for(const [hz,amp,tau] of modes)hit+=amp*Math.sin(2*Math.PI*hz*u)*Math.exp(-u/tau)
+   y+=hit*(k ? .36:1)*Math.min(1,u/.00012)
+  }
+  out[n]=y;peak=Math.max(peak,Math.abs(y))
+ }
+ for(let n=0;n<out.length;n++)out[n]*=.42/peak
+ return buffer
+}
+function clickSound(second){
  if(!audio||!$('tick').checked)return
- const a=audio,t=a.currentTime,o=a.createOscillator(),g=a.createGain()
- o.type='triangle';o.frequency.setValueAtTime(1750,t);o.frequency.exponentialRampToValueAtTime(760,t+.025)
- g.gain.setValueAtTime(.28,t);g.gain.exponentialRampToValueAtTime(.0001,t+.045)
- o.connect(g).connect(a.destination);o.start(t);o.stop(t+.05)
+ const side=(second-1)&1,src=audio.createBufferSource()
+ src.buffer=samples[side]??=clockSample(side)
+ src.connect(audio.destination);src.start()
+}
+let voices=[]
+function refreshVoices(){
+ const score=v=>/premium|프리미엄/i.test(v.name+' '+v.voiceURI)?4:/enhanced|고품질|향상|natural|neural/i.test(v.name+' '+v.voiceURI)?3:v.default?2:1
+ voices=(window.speechSynthesis?.getVoices()||[]).filter(v=>/^ko([-_]|$)/i.test(v.lang)).sort((a,b)=>score(b)-score(a))
+ const menu=$('speaker')
+ menu.replaceChildren(new Option('자동 선택'+(voices.length?' · '+voices[0].name:''),''))
+ for(const v of voices)menu.add(new Option(v.name,v.voiceURI))
+ menu.value=voices.some(v=>v.voiceURI===preferred)?preferred:''
+ $('info').textContent=voices.length>1?'기기에서 제공하는 목소리를 골라 들어보세요.':'기기에서 제공하는 한국어 목소리를 사용합니다.'
 }
 function silence(){window.speechSynthesis?.cancel()}
 function speak(words){
@@ -71,8 +114,8 @@ function speak(words){
  if(!window.speechSynthesis){$('notice').textContent='이 브라우저에서 음성을 사용할 수 없습니다.';return}
  silence()
  const u=new SpeechSynthesisUtterance(words)
- u.lang='ko-KR';u.rate=words.length>5?1.24:1.06
- const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('ko'))
+ u.lang='ko-KR';u.rate=words.length<=2?1:0.96
+ const v=voices.find(v=>v.voiceURI===preferred)||voices[0]
  if(v)u.voice=v
  u.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))$('notice').textContent='한국어 음성 및 기기 소리 설정을 확인해 주세요.'}
  speechSynthesis.speak(u)
@@ -104,7 +147,7 @@ function update(){
  if(t===last)return
  const {i,left}=position(t)
  if(i===3){mode='done';stop();controls()}
- if(t>0)clickSound()
+ if(t>0)clickSound(t)
  speak(cue(i,left,left===cfg[i]))
  last=t;draw()
 }
@@ -134,10 +177,27 @@ $('form').onsubmit=e=>{
  if(edit===1&&!v){$('limit').style.color='#ffac77';return}
  cfg[edit]=v;save();$('editor').close();reset()
 }
-$('sound').onclick=()=>$('audioPanel').showModal()
+let preview=[]
+function endPreview(){
+ if(preview.length) silence()
+ preview.forEach(clearTimeout);preview=[]
+ $('test').textContent='소리 확인'
+}
+$('sound').onclick=()=>{refreshVoices();$('test').disabled=mode==='run';$('audioPanel').showModal()}
 $('close').onclick=()=>$('audioPanel').close()
-$('tick').onchange=save;$('voice').onchange=()=>{silence();save()}
-$('test').onclick=()=>{unlock();clickSound();speak('십 초 남았습니다')}
-save();controls();draw()
+$('audioPanel').onclose=endPreview
+$('tick').onchange=save;$('voice').onchange=()=>{if(!$('voice').checked)silence();save()}
+$('speaker').onchange=()=>{endPreview();preferred=$('speaker').value;save();if(mode!=='run')speak(cue(1,10,false))}
+$('countStyle').onchange=()=>{endPreview();save()}
+$('test').onclick=()=>{
+ if(preview.length){endPreview();return}
+ unlock();$('test').textContent='멈춤'
+ function demo(j){clickSound(j+1);speak(j===10?cue(2,20,true):cue(1,10-j,false))}
+ demo(0)
+ for(let j=1;j<=10;j++)preview.push(setTimeout(()=>demo(j),1000*j))
+ preview.push(setTimeout(endPreview,12400))
+}
+window.speechSynthesis?.addEventListener?.('voiceschanged',refreshVoices)
+refreshVoices();save();controls();draw()
 </script>
 </html>
