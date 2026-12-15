@@ -21,6 +21,7 @@ footer{gap:10px;margin-top:clamp(14px,3svh,28px)}footer button{height:clamp(56px
 dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(90vw,390px);padding:24px}dialog::backdrop{background:#000b}h2{margin:0 0 20px;font-size:21px}.row{margin:16px 0;gap:10px}input{font:inherit;accent-color:var(--lime);width:26px;height:26px}input[type=number]{width:75px;height:56px;border-radius:12px;border:1px solid #565859;background:#151617;color:white;text-align:center;font-size:22px}dialog button{flex:1;background:#35373a}.ok{background:var(--lime);color:#121411}small{display:block;color:#bec2c5;line-height:1.6}#notice{font-size:14px;color:#ffbd93;text-align:center;margin-top:10px}#notice:empty{display:none}
 #audioPanel select{display:block;width:100%;margin:8px 0 16px;padding:12px;background:#303337;color:white;border:1px solid #535659;border-radius:12px;font:inherit}#audioPanel label{font-weight:600}#audioPanel small{margin-top:10px}#test:disabled{opacity:.5}
 .clockRow{display:flex;align-items:center;gap:8px}#audioPanel .clockRow select{flex:1;min-width:0;margin:0}#listen{flex:0 0 64px;color:var(--lime)}#listen:disabled{opacity:.5}#audioPanel{max-height:92svh;overflow:auto}#audioPanel .row{margin:12px 0}#audioPanel small:empty{display:none}
+#importer{margin:12px 0;border-block:1px solid #414345;padding:12px 0}summary{color:var(--lime);cursor:pointer;font-weight:600}#importer [hidden]{display:none}#pick,#removeClip{margin:12px 0;width:100%;font-size:15px}#cut{width:100%;margin:10px 0}#rangeText{color:var(--lime);font-size:14px}#removeClip{color:#ffb698;background:transparent}#importer button:disabled{opacity:.5}#clipStatus{color:#d8edb0}
 </style>
 <main>
 <header><strong><svg viewBox="0 0 32 26" stroke-width="5"><path d="M3 21 11 5M12 21 20 5M21 21 29 5"/></svg>HBM GOGO</strong>
@@ -36,7 +37,13 @@ dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(9
 <div id="notice" role="status"></div>
 </main>
 <dialog id="editor"><form id="form"><h2 id="title"></h2><div id="fields" class="row"></div><small id="limit"></small><footer><button type="button" id="cancel">취소</button><button class="ok">적용</button></footer></form></dialog>
-<dialog id="audioPanel"><h2>소리 설정</h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><div class="clockRow"><select id="clock" aria-label="초침 종류"><option value="classic">클래식 벽시계</option><option value="watch">손목시계</option><option value="wood">나무 탁상시계</option><option value="sport">스톱워치</option><option value="brass">황동 괘종시계</option></select><button id="listen" type="button">듣기</button></div><small id="pattern"></small>
+<dialog id="audioPanel"><h2>소리 설정</h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><div class="clockRow"><select id="clock" aria-label="초침 종류"><option value="metro">운동 메트로놈</option><option value="classic">클래식 벽시계</option><option value="watch">손목시계</option><option value="wood">나무 탁상시계</option><option value="sport">스톱워치</option><option value="brass">황동 괘종시계</option></select><button id="listen" type="button">듣기</button></div><small id="pattern"></small>
+<details id="importer"><summary>내 초침 소리 가져오기</summary>
+<small>말소리나 음악 없이 초침만 들리는 5~10초 녹화 또는 오디오를 선택하세요. 선택한 1초만 이 브라우저에 저장합니다.</small>
+<button id="pick">화면 녹화 또는 오디오 선택</button><input hidden id="media" type="file" accept="audio/*,video/*,.m4a,.mov,.mp4,.wav">
+<div id="trim" hidden><label for="cut">반복 구간 <output id="rangeText"></output></label><input id="cut" type="range" min="0" step="0.01" value="0">
+<div class="clockRow"><button id="loop">반복 듣기</button><button class="ok" id="applyClip">적용</button></div></div>
+<small role="status" id="clipStatus"></small><button id="removeClip" hidden>저장한 소리 삭제</button></details>
 <label class="row">한국어 음성 안내<input type="checkbox" id="voice"></label><label for="speaker">한국어 목소리</label><select id="speaker"></select>
 <label for="countStyle">카운트다운</label><select id="countStyle"><option value="sino">오, 사, 삼, 이, 일</option><option value="native">다섯, 넷, 셋, 둘, 하나</option></select>
 <small id="info"></small><small>운동 중에는 이 화면을 열어 두세요.</small><footer><button id="test">소리 확인</button><button id="close" class="ok">완료</button></footer></dialog>
@@ -44,8 +51,11 @@ dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(9
 const $=id=>document.getElementById(id), names=['준비','운동','휴식','세트'], colors=['#9acaff','#c0fa54','#ffac77']
 const pad=x=>String(x).padStart(2,'0'), fmt=s=>(s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)
 let cfg=[10,40,20,5], mode='idle', elapsed=0, origin=0, last=-1, edit, audio, lock, interval
-let preferred=''
-try{let data=JSON.parse(localStorage.tempo);if(data.audioVersion===2){preferred=data.speaker||'';$('countStyle').value=data.countStyle||'sino';$('clock').value=data.clock||'classic'};cfg=data.cfg;$('tick').checked=data.tick;$('voice').checked=data.voice}catch{$('tick').checked=$('voice').checked=true}
+let preferred='',clip=null
+try{clip=JSON.parse(localStorage.hbmClock);if(!clip?.pcm||clip.pcm.length!==4*Math.ceil(clip.rate*2/3))clip=null}catch{}
+if(clip)$('clock').add(new Option('내 초침 소리','mine'))
+try{let data=JSON.parse(localStorage.tempo);if(data.audioVersion===2){preferred=data.speaker||'';$('countStyle').value=data.countStyle||'sino';$('clock').value=data.clock||'metro'};cfg=data.cfg;$('tick').checked=data.tick;$('voice').checked=data.voice}catch{$('tick').checked=$('voice').checked=true}
+if(!$('clock').value)$('clock').value='metro'
 function save(){
  $('waves').setAttribute('d',$('voice').checked||$('tick').checked?'M16 9q3 3 0 6M19 5q6 7 0 14':'M16 9l6 6m0-6-6 6')
  try{localStorage.tempo=JSON.stringify({cfg,audioVersion:2,clock:$('clock').value,speaker:preferred,countStyle:$('countStyle').value,tick:$('tick').checked,voice:$('voice').checked})}catch{}
@@ -71,6 +81,8 @@ function unlock(){
 }
 // Each buffer contains both impacts, timed on the audio sample clock.
 const clocks={
+ metro:{label:'짧고 선명한 강박과 약박',gap:.50,hz:[1420,940],ratios:[1,1.54,2.26,3.06],decay:.009,noise:.18,echo:.002},
+ mine:{label:'내 기기에서 가져온 1초 반복'},
  classic:{label:'또렷하고 균일한 박자',gap:.50,hz:[990,690],ratios:[1,2.04,3.39,4.76],decay:.012,noise:.48,echo:.007},
  watch:{label:'가볍고 섬세한 금속음',gap:.30,hz:[1960,1540],ratios:[1,1.79,2.66,3.3],decay:.005,noise:.38,echo:.003},
  wood:{label:'낮고 부드러운 나무 울림',gap:.42,hz:[625,396],ratios:[1,1.49,2.38,3.65],decay:.018,noise:.12,echo:.011},
@@ -104,7 +116,7 @@ function clockSample(p){
    }
    out[n]=y;peak=Math.max(peak,Math.abs(y))
   }
-  const level=p===clocks.brass||p===clocks.wood ? .26 : .42
+  const level=p===clocks.metro ? (side ? .27 : .44) : p===clocks.brass||p===clocks.wood ? .26 : .42
   for(let n=start;n<start+Math.floor(sr*.25);n++)out[n]*=level/peak
  }
  return buffer
@@ -115,7 +127,7 @@ function stopPair(){
 function clickSound(offset=0){
  if(!audio||!$('tick').checked)return
  const key=$('clock').value,p=clocks[key]
- if(!samples.has(key))samples.set(key,clockSample(p))
+ if(!samples.has(key))samples.set(key,key==='mine'?decodeClip(clip):clockSample(p))
  const buffer=samples.get(key)
  if(offset>=buffer.duration)return
  stopPair()
@@ -201,7 +213,113 @@ $('form').onsubmit=e=>{
  cfg[edit]=v;save();$('editor').close();reset()
 }
 let preview=[]
+let recording=null,loopSource=null,loadID=0
+function encodeClip(data,rate){
+ const pcm=new Int16Array(rate)
+ for(let i=0;i<rate;i++)pcm[i]=Math.round(Math.max(-1,Math.min(1,data[i]))*32767)
+ const bytes=new Uint8Array(pcm.buffer)
+ let raw=''
+ for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
+ return {pcm:btoa(raw),rate}
+}
+function decodeClip(c){
+ const pcm=new Int16Array(Uint8Array.from(atob(c.pcm),ch=>ch.charCodeAt(0)).buffer)
+ const buf=audio.createBuffer(1,c.rate,c.rate),out=buf.getChannelData(0)
+ for(let i=0;i<c.rate;i++)out[i]=pcm[i]/32767
+ return buf
+}
+function sliceClock(buf,seconds){
+ const rate=buf.sampleRate,start=Math.max(0,Math.min(buf.length-rate,Math.round(seconds*rate)))
+ const part=audio.createBuffer(1,rate,rate),out=part.getChannelData(0)
+ for(let c=0;c<buf.numberOfChannels;c++){
+  const x=buf.getChannelData(c)
+  for(let j=0;j<rate;j++)out[j]+=x[start+j]/buf.numberOfChannels
+ }
+ let peak=0
+ for(let i=0;i<rate;i++){
+  out[i]*=Math.min(1,i/(rate*.002),(rate-1-i)/(rate*.002))
+  peak=Math.max(peak,Math.abs(out[i]))
+ }
+ if(peak<.0002)throw Error('소리가 없는 구간입니다. 다른 구간을 골라 주세요.')
+ const gain=Math.min(8,.48/peak)
+ for(let i=0;i<rate;i++)out[i]*=gain
+ return part
+}
+function chooseStart(buf){
+ const sr=buf.sampleRate,x=buf.getChannelData(0)
+ let best=0,score=-1
+ for(let j=0;j+sr<=x.length;j+=Math.round(.01*sr)){
+  let max=0
+  for(let k=0;k<Math.floor(sr*.01);k++)max=Math.max(max,Math.abs(x[j+k]))
+  let s=0
+  for(let k=j;k+sr<=x.length&&k<j+4*sr;k+=sr){
+   let hit=0
+   for(let n=k;n<k+sr*.01;n++)hit=Math.max(hit,Math.abs(x[n]))
+   s+=Math.min(max,hit)
+  }
+  if(s>score){score=s;best=j}
+ }
+ return Math.max(0,best/sr-.015)
+}
+function showRange(){
+ const s=Number($('cut').value)
+ $('rangeText').textContent=s.toFixed(2)+' – '+(s+1).toFixed(2)+'초'
+}
+function clearRecording(){
+ loadID++;recording=null;$('trim').hidden=true;$('media').value='';$('clipStatus').textContent=''
+}
+$('pick').onclick=()=>{endPreview();unlock();$('media').click()}
+$('media').onchange=async()=>{
+ const file=$('media').files[0]
+ if(!file)return
+ clearRecording();const id=loadID
+ const msg=$('clipStatus')
+ if(file.size>80*1024*1024){msg.textContent='80MB 이하의 짧은 파일을 선택해 주세요.';return}
+ msg.textContent='소리를 불러오는 중…'
+ try{
+  const buf=await audio.decodeAudioData(await file.arrayBuffer())
+  if(id!==loadID)return
+  if(buf.duration<1){msg.textContent='1초 이상 녹화해 주세요.';return}
+  recording=buf
+  $('cut').max=Math.floor((buf.duration-1)*100)/100
+  $('cut').value=chooseStart(buf).toFixed(2)
+  $('trim').hidden=false;showRange();msg.textContent='반복해서 듣고 슬라이더로 시작점을 조절하세요.'
+ }catch{if(id===loadID)msg.textContent='오디오를 읽을 수 없습니다. 소리가 포함된 M4A 또는 WAV 파일로 시도해 주세요.'}
+}
+$('cut').oninput=()=>{endPreview();showRange()}
+$('loop').onclick=()=>{
+ if(loopSource){endPreview();return}
+ endPreview();unlock()
+ try{
+  const sample=sliceClock(recording,Number($('cut').value))
+  loopSource=audio.createBufferSource();loopSource.buffer=sample;loopSource.loop=true
+  loopSource.connect(audio.destination);loopSource.start();$('loop').textContent='멈춤'
+  preview.push(setTimeout(endPreview,8000))
+ }catch(e){$('clipStatus').textContent=e.message}
+}
+$('applyClip').onclick=()=>{
+ endPreview()
+ try{
+  const sample=sliceClock(recording,Number($('cut').value))
+  const next=encodeClip(sample.getChannelData(0),sample.sampleRate)
+  try{localStorage.hbmClock=JSON.stringify(next)}catch{$('clipStatus').textContent='기기에 저장할 공간이 부족합니다.';return}
+  if(!clip)$('clock').add(new Option('내 초침 소리','mine'))
+  clip=next;samples.delete('mine');$('clock').value='mine';$('tick').checked=true
+  clearRecording();save();pattern();$('clipStatus').textContent='내 초침 소리를 적용했어요.';audition()
+ }catch(e){$('clipStatus').textContent=e.message}
+}
+$('removeClip').onclick=()=>{
+ endPreview()
+ try{localStorage.removeItem('hbmClock')}catch{$('clipStatus').textContent='저장한 소리를 삭제할 수 없습니다.';return}
+ clip=null;samples.delete('mine')
+ if($('clock').value==='mine')$('clock').value='metro'
+ $('clock').querySelector('option[value="mine"]')?.remove()
+ clearRecording();save();pattern();$('clipStatus').textContent='저장한 소리를 삭제했어요.'
+}
+$('importer').ontoggle=()=>{if(!$('importer').open&&loopSource)endPreview()}
 function endPreview(){
+ if(loopSource){loopSource.stop();loopSource=null}
+ $('loop').textContent='반복 듣기'
  if(preview.length){stopPair();silence()}
  $('listen').textContent='듣기'
  preview.forEach(clearTimeout);preview=[]
@@ -209,10 +327,12 @@ function endPreview(){
 }
 $('sound').onclick=()=>{refreshVoices();$('test').disabled=mode==='run';pattern();$('audioPanel').showModal()}
 $('close').onclick=()=>$('audioPanel').close()
-$('audioPanel').onclose=endPreview
+$('audioPanel').onclose=()=>{endPreview();clearRecording();$('importer').open=false}
 function pattern(){
  const p=clocks[$('clock').value]
- $('pattern').textContent=p.label+' · 째 → '+p.gap+'초 뒤 깍'
+ $('removeClip').hidden=!clip
+ $('pick').disabled=$('removeClip').disabled=mode==='run'
+ $('pattern').textContent=p===clocks.mine?p.label:p.label+' · 째 → '+p.gap+'초 뒤 깍'
  $('listen').disabled=mode==='run'||!$('tick').checked
 }
 function audition(){
