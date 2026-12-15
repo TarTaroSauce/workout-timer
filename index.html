@@ -37,28 +37,38 @@ dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(9
 <div id="notice" role="status"></div>
 </main>
 <dialog id="editor"><form id="form"><h2 id="title"></h2><div id="fields" class="row"></div><small id="limit"></small><footer><button type="button" id="cancel">취소</button><button class="ok">적용</button></footer></form></dialog>
-<dialog id="audioPanel"><h2>소리 설정</h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><div class="clockRow"><select id="clock" aria-label="초침 종류"><option value="four">메트로놈 · 초당 4회</option><option value="metro">메트로놈 · 초당 2회</option><option value="classic">클래식 벽시계</option><option value="watch">손목시계</option><option value="wood">나무 탁상시계</option><option value="sport">스톱워치</option><option value="brass">황동 괘종시계</option></select><button id="listen" type="button">듣기</button></div><small id="pattern"></small>
+<dialog id="audioPanel"><h2>소리 설정</h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><div class="clockRow"><select id="clock" aria-label="초침 종류"><option value="ref">리듬 틱 · 녹음 템포</option><option value="four">메트로놈 · 초당 4회</option><option value="metro">메트로놈 · 초당 2회</option><option value="classic">클래식 벽시계</option><option value="watch">손목시계</option><option value="wood">나무 탁상시계</option><option value="sport">스톱워치</option><option value="brass">황동 괘종시계</option></select><button id="listen" type="button">듣기</button></div><small id="pattern"></small>
 <details id="importer"><summary>내 초침 소리 가져오기</summary>
 <small>말소리나 음악 없이 초침만 들리는 5~10초 녹화 또는 오디오를 선택하세요. 선택한 1초만 이 브라우저에 저장합니다.</small>
 <button id="pick">화면 녹화 또는 오디오 선택</button><input hidden id="media" type="file" accept="audio/*,video/*,.m4a,.mov,.mp4,.wav">
 <div id="trim" hidden><label for="cut">반복 구간 <output id="rangeText"></output></label><input id="cut" type="range" min="0" step="0.01" value="0">
 <div class="clockRow"><button id="loop">반복 듣기</button><button class="ok" id="applyClip">적용</button></div></div>
-<small role="status" id="clipStatus"></small><button id="removeClip" hidden>저장한 소리 삭제</button></details>
-<label class="row">운동·휴식 종료음 (삐~)<input type="checkbox" id="beep" checked></label><label class="row">한국어 음성 안내<input type="checkbox" id="voice"></label><label for="speaker">한국어 목소리</label><select id="speaker"></select>
+<small role="status" id="clipStatus"></small><button id="removeClip" hidden>저장한 개인 소리 모두 삭제</button></details>
+<label class="row">마지막 3초 및 종료 신호음<input type="checkbox" id="beep" checked></label><label class="row">한국어 음성 안내<input type="checkbox" id="voice"></label><label for="speaker">한국어 목소리</label><select id="speaker"></select>
 <label for="countStyle">카운트다운</label><select id="countStyle"><option value="sino">오, 사, 삼, 이, 일</option><option value="native">다섯, 넷, 셋, 둘, 하나</option></select>
 <small id="info"></small><small>운동 중에는 이 화면을 열어 두세요.</small><footer><button id="test">소리 확인</button><button id="close" class="ok">완료</button></footer></dialog>
 <script>'use strict'
 const $=id=>document.getElementById(id), names=['준비','운동','휴식','세트'], colors=['#9acaff','#c0fa54','#ffac77']
 const pad=x=>String(x).padStart(2,'0'), fmt=s=>(s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)
 let cfg=[10,40,20,5], mode='idle', elapsed=0, origin=0, last=-1, edit, audio, lock, interval
-let preferred='',clip=null
+let preferred='',clip=null,privateTick='',received=false
+const validTick=s=>/^[A-Za-z0-9_-]{1024}$/.test(s)
+try{privateTick=localStorage.hbmTickV1||''}catch{}
+if(!validTick(privateTick))privateTick=''
+if(location.hash.startsWith('#hbm=')&&validTick(location.hash.slice(5))){
+ privateTick=location.hash.slice(5);received=true
+ try{localStorage.hbmTickV1=privateTick}catch{}
+ history.replaceState(null,'',location.pathname+location.search)
+}
+if(privateTick)$('clock').add(new Option('내 녹음 · 편집한 틱','private'))
 try{clip=JSON.parse(localStorage.hbmClock);if(!clip?.pcm||clip.pcm.length!==4*Math.ceil(clip.rate*2/3))clip=null}catch{}
 if(clip)$('clock').add(new Option('내 초침 소리','mine'))
-try{let data=JSON.parse(localStorage.tempo);if(data.audioVersion>=2){preferred=data.speaker||'';$('countStyle').value=data.countStyle||'sino';$('clock').value=data.audioVersion>=3||data.clock==='mine'?data.clock:'four';$('beep').checked=data.beep!==false};cfg=data.cfg;$('tick').checked=data.tick;$('voice').checked=data.voice}catch{$('tick').checked=$('voice').checked=true}
-if(!$('clock').value)$('clock').value='four'
+try{let data=JSON.parse(localStorage.tempo);if(data.audioVersion>=2){preferred=data.speaker||'';$('countStyle').value=data.countStyle||'sino';$('clock').value=data.audioVersion>=4||data.clock==='mine'?data.clock:'ref';$('beep').checked=data.beep!==false};cfg=data.cfg;$('tick').checked=data.tick;$('voice').checked=data.voice}catch{$('tick').checked=$('voice').checked=true}
+if(!$('clock').value)$('clock').value='ref'
+if(received){$('clock').value='private';$('tick').checked=true;$('notice').textContent='편집한 틱을 적용했습니다.'}
 function save(){
  $('waves').setAttribute('d',$('voice').checked||$('tick').checked||$('beep').checked?'M16 9q3 3 0 6M19 5q6 7 0 14':'M16 9l6 6m0-6-6 6')
- try{localStorage.tempo=JSON.stringify({cfg,audioVersion:3,beep:$('beep').checked,clock:$('clock').value,speaker:preferred,countStyle:$('countStyle').value,tick:$('tick').checked,voice:$('voice').checked})}catch{}
+ try{localStorage.tempo=JSON.stringify({cfg,audioVersion:4,beep:$('beep').checked,clock:$('clock').value,speaker:preferred,countStyle:$('countStyle').value,tick:$('tick').checked,voice:$('voice').checked})}catch{}
 }
 const lengthSec=()=>cfg[0]+(cfg[1]+cfg[2])*cfg[3]
 function position(t){
@@ -81,6 +91,8 @@ function unlock(){
 }
 // Each buffer contains both impacts, timed on the audio sample clock.
 const clocks={
+ ref:{label:'녹음 템포 · 0.219초 간격'},
+ private:{label:'개인용 틱 · 0.219초 간격'},
  four:{label:'틱 틱 틱 틱 · 0.25초 간격 · 240 BPM'},
  metro:{label:'짧고 선명한 강박과 약박',gap:.50,hz:[1420,940],ratios:[1,1.54,2.26,3.06],decay:.009,noise:.18,echo:.002},
  mine:{label:'내 기기에서 가져온 1초 반복'},
@@ -92,7 +104,34 @@ const clocks={
 }
 const samples=new Map()
 let activePair
+// A magnitude envelope in 400 Hz bands, sampled every 2.5 ms.
+const profile=[[0,0,1,1,1,2,3,3,2,3,3,3,2,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0],[0,0,1,1,1,1,6,3,3,5,3,3,3,2,2,2,1,1,1,1,1,0,0,0,0,0,0,0,0,0],[0,0,1,2,9,27,37,26,66,59,36,64,79,55,34,24,25,17,21,19,23,11,8,4,5,6,4,5,6,5],[0,0,4,9,44,114,237,74,205,255,229,238,174,63,79,59,51,61,60,37,25,15,6,7,6,4,2,4,5,5],[0,0,5,8,24,79,182,65,144,120,48,65,64,54,37,41,25,32,20,27,8,4,4,1,2,2,2,2,2,1],[0,0,3,3,12,45,59,46,21,63,25,17,22,24,23,23,15,17,27,12,4,2,1,1,1,2,1,1,2,1],[0,0,2,3,7,36,60,19,29,45,14,11,20,22,31,39,9,15,14,7,5,1,1,1,1,1,1,1,1,0],[0,0,1,3,5,22,30,15,12,26,7,8,9,15,11,15,9,10,9,6,4,1,1,0,1,1,1,1,0,0],[0,0,1,1,3,13,18,8,8,13,8,8,5,7,9,8,2,5,4,3,1,1,0,0,0,1,0,1,0,0],[0,0,1,2,1,10,12,7,3,7,3,3,3,3,3,5,1,1,2,1,1,0,0,0,0,0,0,0,0,0],[0,0,1,1,1,3,9,4,4,5,2,2,2,1,2,2,1,1,1,1,1,0,0,0,0,0,0,0,0,0],[0,0,1,1,1,2,3,4,2,3,1,2,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0],[0,0,1,1,1,2,4,3,3,3,2,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],[0,0,1,1,1,2,3,3,2,2,1,2,1,0,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0],[0,0,1,1,1,2,3,3,2,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],[0,0,1,1,1,2,3,4,2,2,2,2,3,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0]]
+function rhythm(personal){
+ const sr=audio.sampleRate,b=audio.createBuffer(1,Math.round(.21934*sr),sr),y=b.getChannelData(0)
+ if(personal){
+  const raw=atob(privateTick.replace(/-/g,'+').replace(/_/g,'/'))
+  const values=Float32Array.from(raw,c=>{let a=c.charCodeAt(0);if(a>127)a-=256;return Math.sign(a)*.38*(256**(Math.abs(a)/127)-1)/255})
+  for(let i=0;i<.032*sr;i++){
+   const x=i*24000/sr,n=Math.floor(x)
+   y[i]=(values[n]||0)*(1-x+n)+(values[n+1]||0)*(x-n)
+  }
+ }else{
+  let seed=1429,peak=0
+  for(let j=2;j<30;j++)for(let k=0;k<5;k++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0
+   const phase=seed/4294967296*6.2831853,hz=j*400+80*k+30
+   for(let i=0;i<.04*sr;i++){
+    const u=i*400/sr,n=Math.floor(u),a=profile[n][j],z=profile[n+1]?.[j]||0
+    y[i]+=(a+(z-a)*(u-n))*Math.sin(2*Math.PI*hz*i/sr+phase)
+   }
+  }
+  for(let i=0;i<y.length;i++){y[i]*=Math.min(1,i/(sr*.002));peak=Math.max(peak,Math.abs(y[i]))}
+  for(let i=0;i<y.length;i++)y[i]*=.38/peak
+ }
+ return b
+}
 function clockSample(p){
+ if(p===clocks.ref||p===clocks.private)return rhythm(p===clocks.private)
  if(p===clocks.four){
   const sr=audio.sampleRate,out=audio.createBuffer(1,sr,sr)
   const x=out.getChannelData(0)
@@ -141,29 +180,32 @@ let tone
 function stopTone(){
  if(tone){tone.stop();tone=null}
 }
-function finishBeep(){
+function finishBeep(short=false){
  if(!audio||!$('beep').checked)return
  stopTone()
  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
- o.type='sine';o.frequency.value=880
- g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.17,t+.012)
- g.gain.setValueAtTime(.17,t+.49);g.gain.linearRampToValueAtTime(0,t+.58)
- o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.59)
+ const duration=short ? .065 : .712
+ o.type='sine';o.frequency.value=short?1685:998
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(short ? .19 : .16,t+.003)
+ g.gain.setValueAtTime(.16,t+duration-.006);g.gain.linearRampToValueAtTime(0,t+duration)
+ o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+duration+.005)
  tone=o;o.onended=()=>{if(tone===o)tone=null}
 }
 function clickSound(offset=0){
  if(!audio||!$('tick').checked)return
  const key=$('clock').value,p=clocks[key]
- if(activePair?.loop&&key==='four'&&mode==='run')return
+ if(activePair?.loop&&activePair.buffer===samples.get(key))return
  if(!samples.has(key))samples.set(key,key==='mine'?decodeClip(clip):clockSample(p))
  const buffer=samples.get(key)
+ const cadence=key==='ref'||key==='private'
+ if(cadence)offset=mode==='run'?(elapsed/1000)%buffer.duration:0
  if(offset>=buffer.duration)return
  stopPair()
  const src=audio.createBufferSource()
  src.buffer=buffer;src.connect(audio.destination)
- src.loop=key==='four'&&mode==='run'
+ src.loop=cadence||((key==='four'||key==='mine')&&mode==='run')
  src.start(0,offset)
- if(src.loop)src.stop(audio.currentTime+lengthSec()-elapsed/1000)
+ if(src.loop&&mode==='run')src.stop(audio.currentTime+lengthSec()-elapsed/1000)
  activePair=src
 }
 let voices=[]
@@ -215,6 +257,7 @@ function update(){
  const {i,left}=position(t)
  if(i===3){mode='done';stop();controls()}
  if(t>cfg[0]&&(i===3||left===cfg[i]))finishBeep()
+ else if(i<3&&left<=3)finishBeep(true)
  if(i!==3)clickSound()
  speak(cue(i,left,left===cfg[i]))
  last=t;draw()
@@ -344,8 +387,14 @@ $('applyClip').onclick=()=>{
 $('removeClip').onclick=()=>{
  endPreview()
  try{localStorage.removeItem('hbmClock')}catch{$('clipStatus').textContent='저장한 소리를 삭제할 수 없습니다.';return}
+ if(privateTick){
+  try{localStorage.removeItem('hbmTickV1')}catch{}
+  privateTick='';samples.delete('private')
+  if($('clock').value==='private')$('clock').value='ref'
+  $('clock').querySelector('option[value="private"]')?.remove()
+ }
  clip=null;samples.delete('mine')
- if($('clock').value==='mine')$('clock').value='four'
+ if($('clock').value==='mine')$('clock').value='ref'
  $('clock').querySelector('option[value="mine"]')?.remove()
  clearRecording();save();pattern();$('clipStatus').textContent='저장한 소리를 삭제했어요.'
 }
@@ -363,9 +412,9 @@ $('close').onclick=()=>$('audioPanel').close()
 $('audioPanel').onclose=()=>{endPreview();clearRecording();$('importer').open=false}
 function pattern(){
  const p=clocks[$('clock').value]
- $('removeClip').hidden=!clip
+ $('removeClip').hidden=!clip&&!privateTick
  $('pick').disabled=$('removeClip').disabled=mode==='run'
- $('pattern').textContent=p===clocks.mine||p===clocks.four?p.label:p.label+' · 째 → '+p.gap+'초 뒤 깍'
+ $('pattern').textContent=!p.gap?p.label:p.label+' · 째 → '+p.gap+'초 뒤 깍'
  $('listen').disabled=mode==='run'||!$('tick').checked
 }
 function audition(){
@@ -383,7 +432,7 @@ $('countStyle').onchange=()=>{endPreview();save()}
 $('test').onclick=()=>{
  if(preview.length){endPreview();return}
  unlock();$('test').textContent='멈춤'
- function demo(j){if(j===10)finishBeep();else clickSound();speak(j===10?cue(2,20,true):cue(1,10-j,false))}
+ function demo(j){if(j===10){stopPair();finishBeep()}else{clickSound();if(j>=7)finishBeep(true)}speak(j===10?cue(2,20,true):cue(1,10-j,false))}
  demo(0)
  for(let j=1;j<=10;j++)preview.push(setTimeout(()=>demo(j),1000*j))
  preview.push(setTimeout(endPreview,12400))
