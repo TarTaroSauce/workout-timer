@@ -32,13 +32,13 @@ dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(9
 <circle id="ring" cx="160" cy="160" r="151" stroke="var(--accent)" stroke-width="9" transform="rotate(-90 160 160)" stroke-dasharray="948.76"/>
 <g id="marks"></g></svg>
 <div class="face"><div id="phase"></div><div id="time" role="timer"></div><div id="sets"></div></div></div></section>
-<div class="line"><div id="heading">타이머 설정</div><button id="defaults" hidden>기본 시간 적용</button><span id="total"></span></div>
+<div class="line"><div id="heading">타이머 설정</div><button id="defaults" hidden>기본값 적용</button><span id="total"></span></div>
 <div id="grid"></div>
 <footer><button id="reset" aria-label="처음으로"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8.3 8.3 0 1 1 2 7"/></svg></button><button id="start"></button></footer>
 <div id="notice" role="status"></div>
 </main>
 <dialog id="editor"><form id="form"><h2 id="title"></h2><div id="fields" class="row"></div><small id="limit"></small><footer><button type="button" id="cancel">취소</button><button class="ok">적용</button></footer></form></dialog>
-<dialog id="audioPanel"><h2>소리 설정</h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><div class="clockRow"><select id="clock" aria-label="초침 종류"><option value="recorded">녹음 틱 · 기본</option><option value="ref">리듬 틱 · 합성</option><option value="four">메트로놈 · 초당 4회</option><option value="metro">메트로놈 · 초당 2회</option><option value="classic">클래식 벽시계</option><option value="watch">손목시계</option><option value="wood">나무 탁상시계</option><option value="sport">스톱워치</option><option value="brass">황동 괘종시계</option></select><button id="listen" type="button">듣기</button></div><small id="pattern"></small>
+<dialog id="audioPanel"><h2>소리 설정 <small style="float:right;font-size:14px">v6</small></h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><div class="clockRow"><select id="clock" aria-label="초침 종류"><option value="recorded">녹음 틱 · 기본</option><option value="ref">리듬 틱 · 합성</option><option value="four">메트로놈 · 초당 4회</option><option value="metro">메트로놈 · 초당 2회</option><option value="classic">클래식 벽시계</option><option value="watch">손목시계</option><option value="wood">나무 탁상시계</option><option value="sport">스톱워치</option><option value="brass">황동 괘종시계</option></select><button id="listen" type="button">듣기</button></div><small id="pattern"></small>
 <details id="importer"><summary>내 초침 소리 가져오기</summary>
 <small>말소리나 음악 없이 초침만 들리는 5~10초 녹화 또는 오디오를 선택하세요. 선택한 1초만 이 브라우저에 저장합니다.</small>
 <button id="pick">화면 녹화 또는 오디오 선택</button><input hidden id="media" type="file" accept="audio/*,video/*,.m4a,.mov,.mp4,.wav">
@@ -51,9 +51,9 @@ dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(9
 <script>'use strict'
 const $=id=>document.getElementById(id), names=['준비','운동','휴식','세트'], colors=['#9acaff','#c0fa54','#ffac77']
 const pad=x=>String(x).padStart(2,'0'), fmt=s=>(s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)
-const defaultTimes=[20,45,30]
+const defaults=[20,45,30,99]
 const recordedTick='5vIcHwHj5QIUBwEJAAYMAvjy7u_-GyIK3t33GR8X-_Tv7hIY9Ofs_xYcA-Lj7QYbHhL48OzxDxH6DRMB7t_mEAQNIv8WJM7aNOvPD-4qR8-zR0uppE9jU7GbuFtKHum_MyClvV9d65-gUmhLpJ_EVrWnZG9crY6M-W9sUp2RTXpukIGPaXttt7kxl5D0ZV1E4brPViaVm1tnWVNDuqibmrdSYWlmSqual5umXHZtu6OoqQZJp5oxbGlIxKual6dccW5KnpifryxYWlNSJq-936KY1mdlWEjCpJ6kxVFaWVdJtqOnrLpUY1o5u6aowRU8TEU5RzSzrcTV0jNOTxm4wjI2y7i7Lk1B7xYr5NfTwr3KPEs8DxvmwcDVFjQ3LyAkLtu1tBRJRCsPFvjKwtXhyPZNUDbRubG-LjY1QTgB3M3SA8e5L1JF3NfLuMQ4OA04QNrE3NrL1e4zSEDWxsrI0is7OSfbzcnTExPmKTsX2y0kwL8mPSwfJfHV3-HT1NwePj4N3OTIxhUwJycT2eH-7PD7Dyws8tnY1N8lNDEW5tvKyh45Jt7oHCgT0MzpHygxJdvcFxHY0-smLSce-NbO0-omMCwjANze6N7dESsrFevn3tz_FvoWKB3s5urx6eD1IiUcFPPg4O0BAAUeJRTj4Ovp6Q0dExQgD-Lh7fcLFxgO8Ojx-PQDFBQK_fv--PP7_vH2EhoTBvPp7PQADxQO__j2-Pz6_QUICA4O9ejwDhII-_Pv-g0OA_r8_gQNEAjz6e8LC_j4-wIRD_37AQEIB_f39fH_EA8I-e_w-AgTEQMA_Pb39vf_BgwSCvXz9vkEDAoF-_f6_P39_QEJCAcH-_L0-_0EDQ0HAPv4_QP8-wgNBfv49vj8_QYJ_vn_AgEFCgoFAvrz8fgGCwcB_PoDCgf-9vQBDQn9-vj5-_8GCQcIA_v6-vn8BQkH_Pb5AAMEBgUFAfr8_Pn_CAUBAPv5_QUGBAQC__38_gH9-v0BAwMGCAD4-QAECAX59vr9AgUA'
-let cfg=[...defaultTimes,5], mode='idle', elapsed=0, origin=0, last=-1, edit, audio, lock, interval
+let cfg=[...defaults], mode='idle', elapsed=0, origin=0, last=-1, edit, audio, lock, interval
 let preferred='',clip=null,privateTick='',received=false
 const validTick=s=>/^[A-Za-z0-9_-]{1024}$/.test(s)
 try{privateTick=localStorage.hbmTickV1||''}catch{}
@@ -68,23 +68,29 @@ if(privateTick)$('clock').add(new Option('내 녹음 · 편집한 틱','private'
 try{clip=JSON.parse(localStorage.hbmClock);if(!clip?.pcm||clip.pcm.length!==4*Math.ceil(clip.rate*2/3))clip=null}catch{}
 if(clip)$('clock').add(new Option('내 초침 소리','mine'))
 $('clock').value='recorded'
+// Separate storage keeps cached older tabs from overwriting the new routine.
+$('tick').checked=$('voice').checked=true
 try{
- const data=JSON.parse(localStorage.tempo)
- if(data.audioVersion>=2){
+ const current=JSON.parse(localStorage.getItem('hbmGogo.v6')||'null')
+ const data=current||JSON.parse(localStorage.getItem('tempo')||'null')
+ if(data){
   preferred=data.speaker||''
-  $('countStyle').value=data.countStyle||'sino'
-  if(data.audioVersion>=5||data.clock==='mine'||data.clock==='private')$('clock').value=data.clock
+  $('countStyle').value=data.countStyle==='native'?'native':'sino'
   $('beep').checked=data.beep!==false
+  $('voice').checked=data.voice!==false
  }
- cfg=data.cfg
- if(data.timeVersion!==2&&[10,40,20].every((v,i)=>cfg[i]===v))cfg=[...defaultTimes,cfg[3]]
- $('tick').checked=data.tick;$('voice').checked=data.voice
-}catch{$('tick').checked=$('voice').checked=true}
+ if(current){
+  const vals=current.cfg
+  if(Array.isArray(vals)&&vals.length===4&&vals.every((v,i)=>Number.isInteger(v)&&v>=(i===1||i===3?1:0)&&v<=(i===3?99:3599)))cfg=vals
+  $('clock').value=current.clock||'recorded'
+  $('tick').checked=current.tick!==false
+ }
+}catch{}
 if(!$('clock').value)$('clock').value='recorded'
 if(received){$('clock').value=privateTick?'private':'recorded';$('tick').checked=true;$('notice').textContent='편집한 틱을 적용했습니다.'}
 function save(){
  $('waves').setAttribute('d',$('voice').checked||$('tick').checked||$('beep').checked?'M16 9q3 3 0 6M19 5q6 7 0 14':'M16 9l6 6m0-6-6 6')
- try{localStorage.tempo=JSON.stringify({cfg,audioVersion:5,timeVersion:2,beep:$('beep').checked,clock:$('clock').value,speaker:preferred,countStyle:$('countStyle').value,tick:$('tick').checked,voice:$('voice').checked})}catch{}
+ try{localStorage.setItem("hbmGogo.v6",JSON.stringify({cfg,beep:$('beep').checked,clock:$('clock').value,speaker:preferred,countStyle:$('countStyle').value,tick:$('tick').checked,voice:$('voice').checked}))}catch{}
 }
 const lengthSec=()=>cfg[0]+(cfg[1]+cfg[2])*cfg[3]
 function position(t){
@@ -255,7 +261,7 @@ function stop(){stopTone();stopPair();clearInterval(interval);lock?.release();lo
 function controls(){
  const running=mode==='run',busy=running||mode==='pause'
  $('start').innerHTML='<svg viewBox="0 0 24 24"><path d="'+(running?'M6 4h4v16H6ZM15 4h4v16h-4Z':'M5 3v18l15-9Z')+'"/></svg>'+({idle:'시작',run:'일시정지',pause:'계속하기',done:'다시 시작'})[mode]
- $('defaults').hidden=busy||defaultTimes.every((v,i)=>cfg[i]===v)
+ $('defaults').hidden=busy||(defaults.every((v,i)=>cfg[i]===v)&&$('clock').value==='recorded'&&$('tick').checked)
  $('heading').textContent=busy?'진행 중인 루틴':'타이머 설정'
  buttons.forEach((b,i)=>{b.disabled=busy;b.lastElementChild.textContent=i===3?cfg[i]:fmt(cfg[i])})
 }
@@ -287,7 +293,7 @@ $('start').onclick=()=>{
  if(mode==='done')reset()
  unlock();const resume=mode==='pause';mode='run';if(resume)clickSound((elapsed%1000)/1000);origin=performance.now()-elapsed;keepAwake();controls();draw();update();interval=setInterval(update,30)
 }
-$('defaults').onclick=()=>{cfg=[...defaultTimes,cfg[3]];save();reset()}
+$('defaults').onclick=()=>{cfg=[...defaults];$('clock').value='recorded';$('tick').checked=true;pattern();save();reset()}
 $('reset').onclick=reset
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='run'){unlock();keepAwake();update()}})
 $('marks').innerHTML=Array.from({length:60},(_,i)=>'<path transform="rotate('+i*6+' 160 160)" d="M160 23v'+(i%5?6:13)+'" stroke="'+(i%5?'#535657':'#c9ccca')+'"/>').join('')
@@ -429,7 +435,7 @@ function endPreview(){
 }
 $('sound').onclick=()=>{refreshVoices();$('test').disabled=mode==='run';pattern();$('audioPanel').showModal()}
 $('close').onclick=()=>$('audioPanel').close()
-$('audioPanel').onclose=()=>{endPreview();clearRecording();$('importer').open=false}
+$('audioPanel').onclose=()=>{controls();endPreview();clearRecording();$('importer').open=false}
 function pattern(){
  const p=clocks[$('clock').value]
  $('removeClip').hidden=!clip&&!privateTick
