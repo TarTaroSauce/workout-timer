@@ -38,9 +38,9 @@ dialog{background:#202224;color:white;border:none;border-radius:24px;width:min(9
 <div id="notice" role="status"></div>
 </main>
 <dialog id="editor"><form id="form"><h2 id="title"></h2><div id="fields" class="row"></div><small id="limit"></small><footer><button type="button" id="cancel">취소</button><button class="ok">적용</button></footer></form></dialog>
-<dialog id="audioPanel"><h2>소리 설정 <small style="float:right;font-size:14px">v6</small></h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><div class="clockRow"><select id="clock" aria-label="초침 종류"><option value="recorded">녹음 틱 · 기본</option><option value="ref">리듬 틱 · 합성</option><option value="four">메트로놈 · 초당 4회</option><option value="metro">메트로놈 · 초당 2회</option><option value="classic">클래식 벽시계</option><option value="watch">손목시계</option><option value="wood">나무 탁상시계</option><option value="sport">스톱워치</option><option value="brass">황동 괘종시계</option></select><button id="listen" type="button">듣기</button></div><small id="pattern"></small>
+<dialog id="audioPanel"><h2>소리 설정 <small style="float:right;font-size:14px">v7</small></h2><label class="row">초시계 소리<input type="checkbox" id="tick"></label><div class="clockRow"><select id="clock" aria-label="초침 종류"><option value="recorded">녹음 틱 · 기본</option><option value="ref">리듬 틱 · 합성</option><option value="four">메트로놈 · 초당 4회</option><option value="metro">메트로놈 · 초당 2회</option><option value="classic">클래식 벽시계</option><option value="watch">손목시계</option><option value="wood">나무 탁상시계</option><option value="sport">스톱워치</option><option value="brass">황동 괘종시계</option></select><button id="listen" type="button">듣기</button></div><small id="pattern"></small>
 <details id="importer"><summary>내 초침 소리 가져오기</summary>
-<small>말소리나 음악 없이 초침만 들리는 5~10초 녹화 또는 오디오를 선택하세요. 선택한 1초만 이 브라우저에 저장합니다.</small>
+<small>말소리나 음악 없이 초침만 들리는 5~10초 녹화 또는 오디오를 선택하세요. 직접 선택한 1초 또는 HBM-GOGO-loop.wav의 10회 구간을 이 브라우저에 저장합니다.</small>
 <button id="pick">화면 녹화 또는 오디오 선택</button><input hidden id="media" type="file" accept="audio/*,video/*,.m4a,.mov,.mp4,.wav">
 <div id="trim" hidden><label for="cut">반복 구간 <output id="rangeText"></output></label><input id="cut" type="range" min="0" step="0.01" value="0">
 <div class="clockRow"><button id="loop">반복 듣기</button><button class="ok" id="applyClip">적용</button></div></div>
@@ -65,7 +65,7 @@ if(location.hash.startsWith('#hbm=')&&validTick(location.hash.slice(5))){
 }
 if(privateTick===recordedTick)privateTick=''
 if(privateTick)$('clock').add(new Option('내 녹음 · 편집한 틱','private'))
-try{clip=JSON.parse(localStorage.hbmClock);if(!clip?.pcm||clip.pcm.length!==4*Math.ceil(clip.rate*2/3))clip=null}catch{}
+try{clip=JSON.parse(localStorage.hbmClock);if(!clip?.pcm||![clip.rate,Math.round(105403*clip.rate/48000)].includes(clip.length||clip.rate)||clip.pcm.length!==4*Math.ceil((clip.length||clip.rate)*2/3))clip=null}catch{}
 if(clip)$('clock').add(new Option('내 초침 소리','mine'))
 $('clock').value='recorded'
 // Separate storage keeps cached older tabs from overwriting the new routine.
@@ -221,7 +221,7 @@ function clickSound(offset=0){
  if(activePair?.loop&&activePair.buffer===samples.get(key))return
  if(!samples.has(key))samples.set(key,key==='mine'?decodeClip(clip):clockSample(p))
  const buffer=samples.get(key)
- const cadence=key==='recorded'||key==='ref'||key==='private'
+ const cadence=(key==='mine'&&buffer.duration>1)||key==='recorded'||key==='ref'||key==='private'
  if(cadence)offset=mode==='run'?(elapsed/1000)%buffer.duration:0
  if(offset>=buffer.duration)return
  stopPair()
@@ -317,17 +317,17 @@ $('form').onsubmit=e=>{
 let preview=[]
 let recording=null,loopSource=null,loadID=0
 function encodeClip(data,rate){
- const pcm=new Int16Array(rate)
- for(let i=0;i<rate;i++)pcm[i]=Math.round(Math.max(-1,Math.min(1,data[i]))*32767)
+ const pcm=new Int16Array(data.length)
+ for(let i=0;i<data.length;i++)pcm[i]=Math.round(Math.max(-1,Math.min(1,data[i]))*32767)
  const bytes=new Uint8Array(pcm.buffer)
  let raw=''
  for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
- return {pcm:btoa(raw),rate}
+ return {pcm:btoa(raw),rate,length:data.length}
 }
 function decodeClip(c){
  const pcm=new Int16Array(Uint8Array.from(atob(c.pcm),ch=>ch.charCodeAt(0)).buffer)
- const buf=audio.createBuffer(1,c.rate,c.rate),out=buf.getChannelData(0)
- for(let i=0;i<c.rate;i++)out[i]=pcm[i]/32767
+ const buf=audio.createBuffer(1,c.length||c.rate,c.rate),out=buf.getChannelData(0)
+ for(let i=0;i<out.length;i++)out[i]=pcm[i]/32767
  return buf
 }
 function sliceClock(buf,seconds){
@@ -382,6 +382,14 @@ $('media').onchange=async()=>{
   const buf=await audio.decodeAudioData(await file.arrayBuffer())
   if(id!==loadID)return
   if(buf.duration<1){msg.textContent='1초 이상 녹화해 주세요.';return}
+  if(/^HBM-GOGO-loop.*\.wav$/i.test(file.name)&&Math.abs(buf.duration-105403*3/48000)<.005){
+   const count=Math.round(105403*buf.sampleRate/48000)
+   const next=encodeClip(buf.getChannelData(0).slice(0,count),buf.sampleRate)
+   try{localStorage.hbmClock=JSON.stringify(next)}catch{msg.textContent='저장할 공간이 부족합니다.';return}
+   if(!clip)$('clock').add(new Option('내 초침 소리','mine'))
+   clip=next;samples.delete('mine');$('clock').value='mine';$('tick').checked=true
+   clearRecording();save();pattern();msg.textContent='10회 반복음을 적용했어요.';audition();return
+  }
   recording=buf
   $('cut').max=Math.floor((buf.duration-1)*100)/100
   $('cut').value=chooseStart(buf).toFixed(2)
@@ -438,6 +446,7 @@ $('close').onclick=()=>$('audioPanel').close()
 $('audioPanel').onclose=()=>{controls();endPreview();clearRecording();$('importer').open=false}
 function pattern(){
  const p=clocks[$('clock').value]
+ clocks.mine.label=clip?.length>clip?.rate?'내 녹음 · 10회 반복':'내 녹음 · 1초 반복'
  $('removeClip').hidden=!clip&&!privateTick
  $('pick').disabled=$('removeClip').disabled=mode==='run'
  $('pattern').textContent=!p.gap?p.label:p.label+' · 째 → '+p.gap+'초 뒤 깍'
@@ -447,7 +456,7 @@ function audition(){
  endPreview()
  if(mode==='run'||!$('tick').checked)return
  unlock();$('listen').textContent='멈춤';clickSound()
- preview.push(setTimeout(()=>clickSound(),1000),setTimeout(endPreview,2000))
+ if($('clock').value==='mine'&&clip.length>clip.rate)preview.push(setTimeout(endPreview,6600));else preview.push(setTimeout(()=>clickSound(),1000),setTimeout(endPreview,2000))
 }
 $('clock').onchange=()=>{stopPair();save();pattern();audition();if(mode==='run')clickSound((elapsed%1000)/1000)}
 $('beep').onchange=()=>{save();if(!$('beep').checked)stopTone()}
