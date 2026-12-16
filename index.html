@@ -119,7 +119,7 @@ header div{line-height:1.16;font-size:min(5.6cqw,3.1dvh);font-weight:850;letter-
 #deck strong,#start svg{height:min(24cqw,12.2dvh);width:min(24cqw,12.2dvh)}
 #deck strong{font: min(16cqw,8.5dvh)/1.45 Anton,sans-serif;color:#40ade6}#deck div:last-child strong{color:#ffff40}
 #start{color:var(--accent)}#start svg{stroke:none;fill:currentColor}
-nav{grid-auto-flow:column;grid-auto-columns:1fr;background:#1d1d1d;padding:0 2%}nav button{height:92%;display:grid;justify-items:center;align-content:center;font-size:min(3.3cqw,1.75dvh);gap:.25dvh;border-radius:50px}nav svg{height:min(6cqw,3dvh)}
+nav{grid-template-columns:repeat(4,minmax(0,1fr));background:#1d1d1d;padding:0 2%}nav button{height:92%;display:grid;justify-items:center;align-content:center;font-size:min(3.3cqw,1.75dvh);gap:.25dvh;border-radius:50px}nav svg{height:min(6cqw,3dvh)}
 nav [aria-pressed=true]{background:#080808;color:var(--accent)}
 #notice{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);width:max-content;max-width:92%;font-size:14px;border-radius:18px;background:#171717;color:white;padding:12px;z-index:5}
 dialog{background:#232425;color:white;border:1px solid #424345;width:min(94vw,440px);max-height:90dvh;border-radius:23px;padding:0 20px 18px;overscroll-behavior:contain}dialog::backdrop{background:#000a}
@@ -226,13 +226,15 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 */
 
-#reset{position:absolute;right:2%;width:44px;height:100%;min-height:40px;display:grid;place-items:center;color:var(--accent)}
+#reset{position:absolute;right:5%;top:100%;transform:translateY(-50%);width:clamp(46px,14.5cqw,62px);aspect-ratio:1;border:3px solid currentColor;border-radius:50%;display:grid;place-items:center;color:var(--accent);background:#252525}
+#reset svg{width:68%;height:68%}
+@media(orientation:landscape) and (max-height:550px){#reset{top:50%;width:44px}}
 </style>
 <main>
 <header>
 <div>HBM GOGO Timer</div>
 
-<button id="reset" aria-label="처음으로"><svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 0 2-4L3 9m0-6v6h6"/></svg></button>
+<button id="reset" aria-label="처음으로"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M26 17A10 10 0 1 1 16 7" stroke-width="3" stroke-linecap="butt"/><path d="M15 1.5 23.5 7 15 12.5Z" fill="currentColor" stroke="none"/></svg></button>
 </header>
 <div id="stack" role="timer"></div>
 <div id="deck">
@@ -246,6 +248,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <button id="sound"><svg viewBox="0 0 24 24"><path d="M2 10h4l6-5v14l-6-5H2Zm14-1q3 3 0 6m3-9q6 6 0 12"/></svg>소리 설정</button>
 </nav>
 </main><button id="notice" hidden></button>
+<dialog id="switchMode"><form method="dialog"><h2 id="switchTitle"></h2><small>전환하면 진행 중인 운동이 초기화됩니다.</small><footer><button value="cancel" autofocus>취소</button><button value="switch" class="ok">전환</button></footer></form></dialog>
 <dialog id="timerPanel"><form id="times">
 <h2>시간 설정<button type="button" id="cancel">닫기</button></h2>
 <div id="fields"></div><small id="error" role="alert"></small>
@@ -271,7 +274,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <label class="row">10초 남았습니다<input id="ten" type="checkbox" checked></label>
 <label class="row">절반 남았습니다 · 운동만<input checked id="half" type="checkbox"></label>
 </section>
-<small>v15 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
+<small>v16 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
 <footer><button id="test" class="ok">소리 확인</button></footer></dialog>
 
 <script>
@@ -284,7 +287,7 @@ let mode='idle',elapsed=0,origin=0,last=-1,audio,lock,interval,preferred='',save
 try{saved=JSON.parse(localStorage.getItem('hbmGogo.v11')||localStorage.getItem('hbmGogo.v6')||'{}')||{}}catch{}
 preferred=saved.audioVersion===12?saved.speaker||'':''
 let cfg=Array.isArray(saved.cfg)&&saved.cfg.length===4&&saved.cfg.every((v,i)=>Number.isInteger(v)&&v>=(i===1||i===3?1:0)&&v<=(i===3?99:3599))?saved.cfg:[...defaults]
-for(const [id,label,val] of [['tick','째깍',32],['beep','신호음',80],['voice','음성 안내',100]]){
+for(const [id,label,val] of [['tick','째깍',50],['beep','신호음',80],['voice','음성 안내',100]]){
  $(id+'Slider').innerHTML='<label class="row"><input aria-label="'+label+' 음량" type="range" min="0" max="100" id="'+id+'Vol" value="'+val+'"><output id="'+id+'Value"></output></label>'
 }
 const clocks={
@@ -485,6 +488,8 @@ function cindy(prep,repeats){
  add(0,prep,1)
  for(let j=1;j<=repeats;j++){add(1,300,2*j-1);add(2,60,2*j-1);add(1,300,2*j)}
 }
+// Migrate only the old default, once. Later choices, including 32%, persist.
+if(saved.tickDefault!==50&&saved.tickVol===32)saved.tickVol=50
 function loadPrefs(){
  for(const id of options){
  const el=$(id),v=saved[id]
@@ -494,7 +499,7 @@ function loadPrefs(){
  }
 }
 function save(){
- const data={cfg,isCindy,audioVersion:12,speaker:preferred}
+ const data={cfg,isCindy,tickDefault:50,audioVersion:12,speaker:preferred}
  for(const id of options){const el=$(id);data[id]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value}
  try{localStorage.setItem('hbmGogo.v11',JSON.stringify(data))}catch{warn('설정을 저장할 수 없습니다.')}
 }
@@ -512,11 +517,22 @@ function showCounts(x){
  $('leftLabel').textContent='현재 세트';$('rightLabel').textContent='남은 세트'
  $('leftNum').textContent=x.set;$('rightNum').textContent=(isCindy?2:cfg[3])-x.set
 }
-for(const id of ['normal','cindy'])$(id).onclick=()=>{isCindy=id==='cindy';reset();save()}
+const inProgress=()=>mode==='run'||mode==='pause'
+function switchModeTo(next){isCindy=next;reset();save()}
+for(const id of ['normal','cindy'])$(id).onclick=()=>{
+ const next=id==='cindy'
+ if(next===isCindy)return
+ if(!inProgress()){switchModeTo(next);return}
+ const dlg=$('switchMode')
+ dlg.returnValue='cancel'
+ $('switchTitle').textContent=(next?'신디':'일반')+' 모드로 전환할까요?'
+ dlg.onclose=()=>{if(dlg.returnValue==='switch')switchModeTo(next)}
+ dlg.showModal()
+}
 function populate(vals){
  $('fields').innerHTML=isCindy?'<h3>신디</h3><p>준비 20초 → 운동 5분 → 휴식 1분 → 운동 5분</p><small>두 번째 운동 후 바로 종료합니다. 시간을 변경하려면 일반 모드를 선택하세요.</small>':vals.map((v,i)=>field(i,v)).join('')+'<small>준비와 휴식은 0초로 건너뛸 수 있습니다. 마지막 세트의 휴식까지 진행합니다.</small>'
  $('error').textContent='';$('defaults').hidden=isCindy
- $('times').querySelector('.ok').textContent=isCindy?'확인':'적용'
+ $('times').querySelector('.ok').textContent=isCindy?'확인':inProgress()?'적용 후 초기화':'적용'
 }
 $('edit').onclick=()=>{populate(cfg);$('timerPanel').showModal()}
 $('defaults').onclick=()=>populate(defaults)
@@ -525,7 +541,8 @@ $('times').onsubmit=e=>{
  if(!isCindy){
  const [a,b,c,d,f,g,n]=Array.from($('fields').querySelectorAll('input'),el=>el.valueAsNumber)
  if(!c&&!d){$('error').textContent='운동은 1초 이상 설정해 주세요.';return}
- cfg=[60*a+b,60*c+d,60*f+g,n];reset();save()
+ const updated=[60*a+b,60*c+d,60*f+g,n]
+ if(updated.some((v,i)=>v!==cfg[i])){cfg=updated;reset();save()}
  }
  $('timerPanel').close()
 }
@@ -587,12 +604,10 @@ function draw(idx,left){
  stack.setAttribute('aria-label',names[x.i]+' '+fmt(left)+(next?' 다음 '+names[next.i]+' '+fmt(next.d):''))
 }
 function controls(){
- const run=mode==='run',busy=run||mode==='pause'
+ const run=mode==='run'
  $('action').textContent=({run:'일시정지',pause:'계속하기',idle:'시작',done:'다시 시작'})[mode]
  $('glyph').setAttribute('d',run?'M34 32h11v36H34zM55 32h11v36H55z':'M39 28v44l33-22z')
  $('ring').style.strokeDashoffset=run?282.743:0
- $('normal').hidden=$('cindy').hidden=busy
- $('edit').hidden=busy||isCindy
  pattern()
 }
 function stop(){stopTone();stopPair();clearInterval(interval);lock?.release();lock=null;silence()}
