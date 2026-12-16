@@ -237,6 +237,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #times input:focus{outline:2px solid var(--green)}
 #times #error:not(:empty){margin-top:8px}
 @media(max-width:350px){#times input[type=number]{width:52px;padding:6px}}
+#startupRow{margin:0 0 16px;padding-bottom:15px;border-bottom:1px solid #454749;font-weight:700}
+#startupRow small{font-weight:400;margin-top:3px}
+#startupMode{width:40%;font-size:16px;font-weight:600}
 </style>
 <main>
 <header>
@@ -259,6 +262,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <dialog id="switchMode"><form method="dialog"><h2 id="switchTitle"></h2><small>전환하면 진행 중인 운동이 초기화됩니다.</small><footer><button value="cancel" autofocus>취소</button><button value="switch" class="ok">전환</button></footer></form></dialog>
 <dialog id="timerPanel" aria-labelledby="timeTitle"><form id="times" novalidate>
 <h2><span id="timeTitle">시간 설정</span><button type="button" id="cancel">닫기</button></h2>
+<label class="row" id="startupRow"><span>기본 모드<small>앱을 새로 열 때 적용</small></span>
+<select id="startupMode" aria-label="기본 모드"><option value="normal">일반</option><option value="cindy">신디</option></select></label>
 <div id="modeTabs" role="tablist" aria-label="설정할 모드">
 <button type="button" id="normalTab" role="tab" aria-controls="normalFields">일반</button>
 <button type="button" id="cindyTab" role="tab" aria-controls="cindyFields">신디</button>
@@ -287,7 +292,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <label class="row">10초 남았습니다<input id="ten" type="checkbox" checked></label>
 <label class="row">절반 남았습니다 · 운동만<input checked id="half" type="checkbox"></label>
 </section>
-<small>v19 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
+<small>v20 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
 <footer><button id="test" class="ok">소리 확인</button></footer></dialog>
 
 <script>
@@ -525,12 +530,14 @@ function loadPrefs(){
  }
 }
 function save(){
- const data={cfg,cindyCfg,isCindy,beepDefault:100,tickDefault:50,audioVersion:12,voiceChoice:19,speaker:preferred}
+ const data={cfg,cindyCfg,startupMode,beepDefault:100,tickDefault:50,audioVersion:12,voiceChoice:19,speaker:preferred}
  for(const id of options){const el=$(id);data[id]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value}
  try{localStorage.setItem('hbmGogo.v11',JSON.stringify(data))}catch{warn('설정을 저장할 수 없습니다.')}
 }
 const options=['tickVol','beepVol','voiceVol','tick','beep','voice','clock','countStyle','ten','half']
-let isCindy=saved.isCindy===true
+// A previously active workout is not a startup preference.
+let startupMode=saved.startupMode==='cindy'?'cindy':'normal'
+let isCindy=startupMode==='cindy'
 loadPrefs()
 function isTen(){return $('ten').checked&&$('voice').checked}
 function isHalf(p){return p.i===1&&$('half').checked&&$('voice').checked}
@@ -591,6 +598,7 @@ tabs.forEach((tab,i)=>{
  }
 })
 $('edit').onclick=()=>{
+ $('startupMode').value=startupMode
  populate(0,cfg);populate(1,cindyCfg)
  selectTab(Number(isCindy))
  $('timerPanel').showModal();$('timerPanel').scrollTop=0
@@ -610,6 +618,7 @@ $('times').onsubmit=e=>{
   }
  }
  const restart=activeChanged()
+ startupMode=$('startupMode').value
  cfg=readTime(0);cindyCfg=readTime(1)
  if(restart)reset()
  save()
