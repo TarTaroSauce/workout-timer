@@ -229,6 +229,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #reset{position:absolute;right:5%;top:100%;transform:translateY(-50%);width:clamp(46px,14.5cqw,62px);aspect-ratio:1;border:3px solid currentColor;border-radius:50%;display:grid;place-items:center;color:var(--accent);background:#252525}
 #reset svg{width:68%;height:68%}
 @media(orientation:landscape) and (max-height:550px){#reset{top:50%;width:44px}}
+#modeTabs{display:flex;gap:4px;padding:4px;background:#141516;border-radius:16px;margin:0 0 14px}
+#modeTabs button{flex:1;background:none;color:#bec2c5;font-weight:700;min-height:40px}
+#modeTabs [aria-selected=true]{background:var(--green);color:#15200d}
+#times [role=tabpanel] small{min-height:3.2em;word-break:keep-all}
+#times .row{gap:7px}#times .row label{white-space:nowrap}
+#times input:focus{outline:2px solid var(--green)}
+#times #error:not(:empty){margin-top:8px}
+@media(max-width:350px){#times input[type=number]{width:52px;padding:6px}}
 </style>
 <main>
 <header>
@@ -249,9 +257,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </nav>
 </main><button id="notice" hidden></button>
 <dialog id="switchMode"><form method="dialog"><h2 id="switchTitle"></h2><small>전환하면 진행 중인 운동이 초기화됩니다.</small><footer><button value="cancel" autofocus>취소</button><button value="switch" class="ok">전환</button></footer></form></dialog>
-<dialog id="timerPanel"><form id="times">
+<dialog id="timerPanel" aria-labelledby="timeTitle"><form id="times" novalidate>
 <h2><span id="timeTitle">시간 설정</span><button type="button" id="cancel">닫기</button></h2>
-<div id="fields"></div><small id="error" role="alert"></small>
+<div id="modeTabs" role="tablist" aria-label="설정할 모드">
+<button type="button" id="normalTab" role="tab" aria-controls="normalFields">일반</button>
+<button type="button" id="cindyTab" role="tab" aria-controls="cindyFields">신디</button>
+</div>
+<div id="normalFields" role="tabpanel" aria-labelledby="normalTab"></div>
+<div id="cindyFields" role="tabpanel" aria-labelledby="cindyTab"></div><small id="error" role="alert"></small>
 <footer><button type="button" id="defaults">기본값</button><button class="ok">적용</button></footer>
 </form></dialog>
 <dialog id="audioPanel">
@@ -274,7 +287,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <label class="row">10초 남았습니다<input id="ten" type="checkbox" checked></label>
 <label class="row">절반 남았습니다 · 운동만<input checked id="half" type="checkbox"></label>
 </section>
-<small>v17 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
+<small>v18 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
 <footer><button id="test" class="ok">소리 확인</button></footer></dialog>
 
 <script>
@@ -534,25 +547,64 @@ for(const id of ['normal','cindy'])$(id).onclick=()=>{
  dlg.onclose=()=>{if(dlg.returnValue==='switch')switchModeTo(next)}
  dlg.showModal()
 }
-function populate(vals){
- $('timeTitle').textContent=(isCindy?'신디':'일반')+' 시간 설정'
- const note=isCindy?'운동 1회가 1세트입니다. 세트 사이에만 쉬고 마지막 운동 후 종료합니다.':'마지막 세트의 휴식까지 진행합니다.'
- $('fields').innerHTML=vals.map((v,i)=>field(i,v)).join('')+'<small>'+note+' 준비와 휴식은 0초로 건너뛸 수 있습니다.</small>'
- $('error').textContent=''
- $('times').querySelector('.ok').textContent=inProgress()?'적용 후 초기화':'적용'
+const tabs=[$('normalTab'),$('cindyTab')],panels=[$('normalFields'),$('cindyFields')]
+let editTab=0
+function populate(i,vals){
+ const note=i?'세트 사이에만 쉬고 마지막 운동 후 종료합니다.':'마지막 세트의 휴식까지 진행합니다.'
+ panels[i].innerHTML=vals.map((v,k)=>field(k,v)).join('')+'<small>'+note+'<br>준비와 휴식은 0초로 건너뛸 수 있습니다.</small>'
 }
-$('edit').onclick=()=>{populate(activeRoutine());$('timerPanel').showModal()}
-$('defaults').onclick=()=>populate(isCindy?cindyDefaults:defaults)
+function readTime(i){
+ const [a,b,c,d,f,g,n]=Array.from(panels[i].querySelectorAll('input'),el=>el.valueAsNumber)
+ return [60*a+b,60*c+d,60*f+g,n]
+}
+function activeChanged(){
+ return readTime(Number(isCindy)).some((v,k)=>v!==activeRoutine()[k])
+}
+function updateApply(){
+ $('error').textContent=''
+ $('times').querySelector('.ok').textContent=inProgress()&&activeChanged()?'적용 후 초기화':'적용'
+}
+function selectTab(index){
+ editTab=index
+ tabs.forEach((tab,i)=>{
+  tab.setAttribute('aria-selected',String(i===index))
+  tab.tabIndex=i===index?0:-1
+  panels[i].hidden=i!==index
+ })
+ updateApply()
+}
+tabs.forEach((tab,i)=>{
+ tab.onclick=()=>selectTab(i)
+ tab.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+  e.preventDefault()
+  selectTab(e.key==='Home'?0:e.key==='End'?1:1-i)
+  tabs[editTab].focus()
+ }
+})
+$('edit').onclick=()=>{
+ populate(0,cfg);populate(1,cindyCfg)
+ selectTab(Number(isCindy))
+ $('timerPanel').showModal();$('timerPanel').scrollTop=0
+}
+$('defaults').onclick=()=>{populate(editTab,editTab?cindyDefaults:defaults);updateApply()}
+$('times').oninput=updateApply
 $('times').onsubmit=e=>{
  e.preventDefault()
- const [a,b,c,d,f,g,n]=Array.from($('fields').querySelectorAll('input'),el=>el.valueAsNumber)
- if(!c&&!d){$('error').textContent='운동은 1초 이상 설정해 주세요.';return}
- const updated=[60*a+b,60*c+d,60*f+g,n]
- if(updated.some((v,i)=>v!==activeRoutine()[i])){
-  if(isCindy)cindyCfg=updated
-  else cfg=updated
-  reset();save()
+ for(const i of [editTab,1-editTab]){
+  const inputs=Array.from(panels[i].querySelectorAll('input'))
+  const bad=inputs.find(el=>!el.validity.valid)
+  if(bad||!readTime(i)[1]){
+   selectTab(i)
+   $('error').textContent=bad?(bad===inputs[6]?'세트 수는 1~99 사이의 정수로 입력해 주세요.':'분과 초는 0~59 사이의 정수로 입력해 주세요.'):'운동은 1초 이상 설정해 주세요.'
+   ;(bad||inputs[3]).focus()
+   return
+  }
  }
+ const restart=activeChanged()
+ cfg=readTime(0);cindyCfg=readTime(1)
+ if(restart)reset()
+ save()
  $('timerPanel').close()
 }
 function playGuide(buffer){
