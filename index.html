@@ -287,7 +287,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <label class="row">10초 남았습니다<input id="ten" type="checkbox" checked></label>
 <label class="row">절반 남았습니다 · 운동만<input checked id="half" type="checkbox"></label>
 </section>
-<small>v18 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
+<small>v19 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
 <footer><button id="test" class="ok">소리 확인</button></footer></dialog>
 
 <script>
@@ -298,7 +298,8 @@ const pad=x=>String(x).padStart(2,'0'),fmt=s=>(s>=3600?pad(Math.floor(s/3600))+'
 const defaults=[20,45,30,99],cindyDefaults=[20,300,60,2]
 let mode='idle',elapsed=0,origin=0,last=-1,audio,lock,interval,preferred='',saved={}
 try{saved=JSON.parse(localStorage.getItem('hbmGogo.v11')||localStorage.getItem('hbmGogo.v6')||'{}')||{}}catch{}
-preferred=saved.audioVersion===12?saved.speaker||'':''
+const autoVoice='auto-yuna'
+preferred=saved.audioVersion===12&&typeof saved.speaker==='string'&&(saved.voiceChoice===19||saved.speaker)?saved.speaker:autoVoice
 function routineFrom(vals,initial){
  return Array.isArray(vals)&&vals.length===4&&vals.every((v,i)=>Number.isInteger(v)&&v>=(i===1||i===3?1:0)&&v<=(i===3?99:3599))?vals:[...initial]
 }
@@ -425,14 +426,20 @@ function clickSound(offset=0){
  if(src.loop&&mode==='run')src.stop(audio.currentTime+lengthSec()-elapsed/1000)
  activePair=src
 }
-let voices=[]
+let voices=[],yuna=null
+function selectedVoice(){
+ if(preferred===autoVoice)return yuna
+ return preferred?voices.find(v=>v.voiceURI===preferred)||yuna:null
+}
 function refreshVoices(){
  voices=(window.speechSynthesis?.getVoices()||[]).filter(v=>/^ko([-_]|$)/i.test(v.lang))
+ yuna=voices.find(v=>/^(유나|yuna)$/i.test(v.name.trim()))||
+      voices.find(v=>/유나|(?:^|[^a-z])yuna(?:[^a-z]|$)/i.test(v.name+' '+v.voiceURI))||null
  const menu=$('speaker')
- menu.replaceChildren(new Option('내장 한국어 · 기본',''))
+ menu.replaceChildren(new Option(yuna?'유나 · 기본 (자동)':'내장 한국어 · 자동',autoVoice),new Option('내장 한국어',''))
  for(const v of voices)menu.add(new Option(v.name,v.voiceURI))
- menu.value=voices.some(v=>v.voiceURI===preferred)?preferred:''
- $('info').textContent='내장 한국어 또는 기기에서 제공하는 목소리를 선택할 수 있습니다.'
+ menu.value=preferred===''||voices.some(v=>v.voiceURI===preferred)?preferred:autoVoice
+ $('info').textContent=menu.value===autoVoice?(yuna?'유나로 안내합니다. 유나가 없으면 내장 한국어로 재생합니다.':'현재 유나를 찾을 수 없어 내장 한국어로 안내합니다. 유나가 감지되면 자동으로 전환합니다.'):'선택한 목소리를 사용합니다.'
 }
 let tickGain,beepGain,voiceGain,guideSource
 const vol=id=>+$(id+'Vol').value/100
@@ -469,7 +476,9 @@ function silence(){stopClip();window.speechSynthesis?.cancel()}
 function speak(words){
  if(!words||!$('voice').checked||!vol('voice'))return
  const parts=words.split(', ')
- if(audio&&!$('speaker').value&&parts.every(w=>phrases[w])){
+ if(preferred&&!selectedVoice())refreshVoices()
+ const v=selectedVoice()
+ if(audio&&!v&&parts.every(w=>phrases[w])){
  const buffers=parts.map(phraseBuffer)
  if(buffers.length===1)return playGuide(buffers[0])
  const joint=audio.createBuffer(1,buffers[0].length+buffers[1].length,16000)
@@ -482,7 +491,6 @@ function speak(words){
  silence()
  const u=new SpeechSynthesisUtterance(words)
  u.lang='ko-KR';u.rate=words.length>5?1:1.06;u.volume=vol('voice')
- const v=voices.find(v=>v.voiceURI===$('speaker').value)||voices[0]
  if(v)u.voice=v
  u.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))warn('한국어 음성 및 기기 소리 설정을 확인해 주세요.')}
  speechSynthesis.speak(u)
@@ -517,7 +525,7 @@ function loadPrefs(){
  }
 }
 function save(){
- const data={cfg,cindyCfg,isCindy,beepDefault:100,tickDefault:50,audioVersion:12,speaker:preferred}
+ const data={cfg,cindyCfg,isCindy,beepDefault:100,tickDefault:50,audioVersion:12,voiceChoice:19,speaker:preferred}
  for(const id of options){const el=$(id);data[id]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value}
  try{localStorage.setItem('hbmGogo.v11',JSON.stringify(data))}catch{warn('설정을 저장할 수 없습니다.')}
 }
@@ -693,7 +701,7 @@ function update(){
 $('start').onclick=()=>{
  if(mode==='run'){update();if(mode==='done')return;mode='pause';stop();controls();return}
  if(mode==='done')reset()
- unlock();const resume=mode==='pause';mode='run';origin=performance.now()-elapsed
+ refreshVoices();unlock();const resume=mode==='pause';mode='run';origin=performance.now()-elapsed
  if(resume)clickSound((elapsed%1000)/1000)
  keepAwake();controls();update();if(mode==='run')interval=setInterval(update,30)
 }
@@ -725,7 +733,7 @@ $('test').onclick=()=>{
 $('sound').onclick=()=>{refreshVoices();pattern();$('audioPanel').showModal();$('audioPanel').scrollTop=0}
 $('close').onclick=()=>$('audioPanel').close()
 $('audioPanel').onclose=endPreview
-$('speaker').onchange=()=>{preferred=$('speaker').value;save();previewFor(3000,()=>speak('십 초 남았습니다'))}
+$('speaker').onchange=()=>{preferred=$('speaker').value;refreshVoices();save();previewFor(3000,()=>speak('십 초 남았습니다'))}
 for(const id of options){
  const e=$(id)
  if(e.type==='range'){
@@ -739,6 +747,7 @@ for(const id of options){
  }
 }
 window.speechSynthesis?.addEventListener?.('voiceschanged',refreshVoices)
+window.addEventListener('pageshow',refreshVoices)
 refreshVoices();levels();pattern();reset()
 
 </script></html>
