@@ -292,7 +292,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <label class="row">한국어 음성 안내<input id="voice" type="checkbox" checked></label>
 <div id="voiceSlider"></div>
 <select id="speaker" aria-label="한국어 목소리"></select>
-<small id="info"></small><small>안내 중에는 효과음이 작아집니다. 더 큰 음량이 필요하면 내장 한국어를 선택하세요.</small>
+<small id="info"></small><small>안내 중에도 효과음은 설정한 음량을 유지합니다. 내장 한국어는 음량을 증폭한 음성입니다.</small>
 <label class="row">카운트다운<select style="width:62%" id="countStyle"><option value="sino">오, 사, 삼, 이, 일</option><option value="native">다섯, 넷, 셋, 둘, 하나</option><option value="custom">직접 입력 · 5글자</option></select></label>
 <div id="customCount" hidden>
 <div class="row"><input id="countText" aria-label="카운트다운 다섯 글자" placeholder="예) 오늘도성공" autocomplete="off" spellcheck="false"><button id="countTest">듣기</button></div>
@@ -302,7 +302,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <label class="row">10초 남았습니다<input id="ten" type="checkbox" checked></label>
 <label class="row">절반 남았습니다 · 운동만<input checked id="half" type="checkbox"></label>
 </section>
-<small>v21 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
+<small>v22 · 운동 중에는 화면을 열어 두세요. 소리가 안 들리면 무음 모드와 미디어 음량을 확인하세요.</small>
 <footer><button id="test" class="ok">소리 확인</button></footer></dialog>
 
 <script>
@@ -457,24 +457,6 @@ function refreshVoices(){
  menu.value=preferred===''||voices.some(v=>v.voiceURI===preferred)?preferred:autoVoice
  $('info').textContent=menu.value===autoVoice?(yuna?'유나로 안내합니다. 유나가 없으면 내장 한국어로 재생합니다.':'현재 유나를 찾을 수 없어 내장 한국어로 안내합니다. 유나가 감지되면 자동으로 전환합니다.'):'선택한 목소리를 사용합니다.'
 }
-let effects,duckTimer,voiceId=0
-function mixEffects(level){
- if(!effects)return
- const t=audio.currentTime
- effects.gain.cancelScheduledValues(t)
- effects.gain.setTargetAtTime(level,t,level===1 ? .045 : .004)
-}
-function restoreEffects(){
- clearTimeout(duckTimer);voiceId++;mixEffects(1)
-}
-function prioritizeSpeech(ms){
- const id=++voiceId
- clearTimeout(duckTimer)
- mixEffects(.25)
- const done=()=>{if(id===voiceId)restoreEffects()}
- duckTimer=setTimeout(done,ms)
- return done
-}
 let tickGain,beepGain,voiceGain,guideSource
 const vol=id=>+$(id+'Vol').value/100
 function levels(){
@@ -487,7 +469,7 @@ $('notice').onclick=()=>{warn('');unlock();if(mode==='run'){stopPair();clickSoun
 function unlock(){
  try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(!tickGain){
  const bus=(target=audio.destination)=>{const g=audio.createGain();g.connect(target);return g}
- effects=bus();tickGain=bus(effects);beepGain=bus(effects);voiceGain=bus();levels()
+ tickGain=bus();beepGain=bus();voiceGain=bus();levels()
  }
  audio.resume().catch(()=>warn('소리를 다시 켜려면 누르세요'))}catch{warn('초시계 소리를 사용할 수 없습니다.')}
 }
@@ -507,7 +489,7 @@ function phraseBuffer(word){
  }
  return decoded.get(word)
 }
-function silence(){restoreEffects();stopClip();window.speechSynthesis?.cancel()}
+function silence(){stopClip();window.speechSynthesis?.cancel()}
 function speak(words,custom=false){
  if(!words||!$('voice').checked||!vol('voice'))return
  const parts=words.split(', ')
@@ -527,10 +509,8 @@ function speak(words,custom=false){
  const u=new SpeechSynthesisUtterance(words)
  u.lang='ko-KR';u.rate=words.length>5?1:1.06;u.volume=vol('voice')
  if(v)u.voice=v;else if(custom&&voices.length)u.voice=voices[0]
- const done=prioritizeSpeech(words.length>5?2400:1100)
- u.onend=done
- u.onerror=e=>{done();if(!['interrupted','canceled'].includes(e.error))warn('한국어 음성 및 기기 소리 설정을 확인해 주세요.')}
- try{speechSynthesis.speak(u)}catch{done();warn('기기 음성 설정을 확인해 주세요.')}
+ u.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))warn('한국어 음성 및 기기 소리 설정을 확인해 주세요.')}
+ try{speechSynthesis.speak(u)}catch{warn('기기 음성 설정을 확인해 주세요.')}
 }
 async function keepAwake(){
  if(lock&&!lock.released||!navigator.wakeLock||document.hidden)return
@@ -666,8 +646,7 @@ function playGuide(buffer){
  if(!audio||!vol('voice'))return
  const src=audio.createBufferSource()
  src.buffer=buffer;src.connect(voiceGain);guideSource=src
- const done=prioritizeSpeech(buffer.duration*1000+200)
- src.onended=()=>{done();if(guideSource===src)guideSource=null}
+ src.onended=()=>{if(guideSource===src)guideSource=null}
  src.start()
 }
 function speakCount(left,prefix=''){
